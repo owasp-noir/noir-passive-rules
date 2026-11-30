@@ -1144,6 +1144,11 @@ describe "Passive Secret Rules" do
     it "does not match a placeholder" do
       rule.match?("UPSTAGE_API_KEY=your_api_key_here").should be_false
     end
+
+    it "does not match a key-shaped part of a longer identifier" do
+      rule.match?("prefix_#{FakeSecrets.upstage_key}").should be_false
+      rule.match?("#{FakeSecrets.upstage_key}_suffix").should be_false
+    end
   end
 
   describe "tosspayments-secret-key" do
@@ -1172,6 +1177,10 @@ describe "Passive Secret Rules" do
       rule.match?("live" + "_sk_" + "abc").should be_false
       rule.match?("is_alive" + "_sk_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4").should be_false
     end
+
+    it "does not match the prefix of a longer identifier" do
+      rule.match?("#{FakeSecrets.toss_sk_live}_BACKUP").should be_false
+    end
   end
 
   describe "tosspayments-test-key" do
@@ -1185,8 +1194,9 @@ describe "Passive Secret Rules" do
       rule.match?(FakeSecrets.toss_gsk_test).should be_true
     end
 
-    it "matches the shared key from the documentation" do
-      rule.match?(FakeSecrets.toss_gsk_docs).should be_true
+    it "ignores shared documentation keys" do
+      rule.match?(FakeSecrets.toss_gsk_docs).should be_false
+      rule.match?("test" + "_sk_" + "docs_" + "a1B2" * 6).should be_false
     end
 
     it "does not match live secret keys" do
@@ -1200,6 +1210,10 @@ describe "Passive Secret Rules" do
 
     it "does not match a short value" do
       rule.match?("test" + "_sk_" + "abc").should be_false
+    end
+
+    it "does not match the prefix of a longer identifier" do
+      rule.match?("#{FakeSecrets.toss_gsk_test}_BACKUP").should be_false
     end
   end
 
@@ -1391,6 +1405,19 @@ describe "Passive Secret Rules" do
       Rule.from_file(path).match?("CLOVASTUDIO_API_KEY=#{FakeSecrets.clova_studio_api_key} # configuration").should be_true
     end
 
+    it "detects literal keys in source assignments and configuration mappings" do
+      rule = Rule.from_file(path)
+      rule.match?("const CLOVASTUDIO_API_KEY = '#{FakeSecrets.clova_studio_api_key}';").should be_true
+      rule.match?(%({"CLOVASTUDIO_API_KEY": "#{FakeSecrets.clova_studio_api_key}"})).should be_true
+      rule.match?("CLOVASTUDIO_API_KEY: #{FakeSecrets.clova_studio_api_key}").should be_true
+    end
+
+    it "detects the documented Bearer header in requests and source mappings" do
+      rule = Rule.from_file(path)
+      rule.match?("Authorization: Bearer #{FakeSecrets.clova_studio_api_key}").should be_true
+      rule.match?(%({"authorization": "Bearer #{FakeSecrets.clova_studio_api_key}"})).should be_true
+    end
+
     it "ignores masked values and placeholders" do
       rule = Rule.from_file(path)
       rule.match?("CLOVASTUDIO_API_KEY=\"nv-************\"").should be_false
@@ -1413,6 +1440,14 @@ describe "Passive Secret Rules" do
 
     it "ignores keys assigned to an unrelated variable" do
       Rule.from_file(path).match?("OTHER_API_KEY=#{FakeSecrets.clova_studio_api_key}").should be_false
+    end
+
+    it "ignores references, a similarly named variable and masked Bearer tokens" do
+      rule = Rule.from_file(path)
+      rule.match?(%({"CLOVASTUDIO_API_KEY": "${CLOVASTUDIO_API_KEY}"})).should be_false
+      rule.match?("MY_CLOVASTUDIO_API_KEY=#{FakeSecrets.clova_studio_api_key}").should be_false
+      rule.match?("Authorization: Bearer nv-************************").should be_false
+      rule.match?("Authorization: Basic #{FakeSecrets.clova_studio_api_key}").should be_false
     end
   end
 
