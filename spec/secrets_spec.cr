@@ -1418,6 +1418,12 @@ describe "Passive Secret Rules" do
       rule.match?(%({"authorization": "Bearer #{FakeSecrets.clova_studio_api_key}"})).should be_true
     end
 
+    it "does not treat other header names as Authorization" do
+      rule = Rule.from_file(path)
+      rule.match?("Proxy-Authorization: Bearer #{FakeSecrets.clova_studio_api_key}").should be_false
+      rule.match?(%({"X-Authorization": "Bearer #{FakeSecrets.clova_studio_api_key}"})).should be_false
+    end
+
     it "ignores masked values and placeholders" do
       rule = Rule.from_file(path)
       rule.match?("CLOVASTUDIO_API_KEY=\"nv-************\"").should be_false
